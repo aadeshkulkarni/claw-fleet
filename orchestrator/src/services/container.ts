@@ -51,15 +51,21 @@ export async function ensureRuntime(slackUserId: string): Promise<RuntimeInfo> {
   const workspacePath = path.join(DATA_ROOT, slackUserId);
   fs.mkdirSync(workspacePath, { recursive: true });
 
+  const authToken = process.env.HMAC_SECRET || 'dev-secret';
+
   const containerConfig: Docker.ContainerCreateOptions = {
     Image: IMAGE_NAME,
     name: containerName,
+    Labels: {
+      'com.docker.compose.project': 'clawfleet',
+      'clawfleet.role': 'runtime',
+      'clawfleet.user': slackUserId,
+    },
     Env: [
       `SLACK_USER_ID=${slackUserId}`,
-      `HMAC_SECRET=${process.env.HMAC_SECRET || 'dev-secret'}`,
       `OPENAI_API_KEY=${process.env.OPENAI_API_KEY || ''}`,
       `ORCHESTRATOR_URL=${process.env.ORCHESTRATOR_INTERNAL_URL || 'http://host.docker.internal:3001'}`,
-      `PORT=${PORTS.RUNTIME}`,
+      `OPENCLAW_AUTH_TOKEN=${authToken}`,
     ],
     ExposedPorts: { [`${PORTS.RUNTIME}/tcp`]: {} },
     HostConfig: {
@@ -81,7 +87,7 @@ export async function ensureRuntime(slackUserId: string): Promise<RuntimeInfo> {
   await container.start();
   const info = await container.inspect();
 
-  logger.info(`Created runtime ${runtimeId} (image: ${IMAGE_NAME})`);
+  logger.info(`Created OpenClaw runtime ${runtimeId} (image: ${IMAGE_NAME})`);
 
   return {
     slack_user_id: slackUserId,
@@ -154,7 +160,7 @@ export async function listRuntimes(): Promise<RuntimeInfo[]> {
 
 function parseMem(mem: string): number {
   const match = mem.match(/^(\d+)([mg])$/i);
-  if (!match) return 256 * 1024 * 1024;
+  if (!match) return 512 * 1024 * 1024;
   const val = parseInt(match[1]);
   return match[2].toLowerCase() === 'g' ? val * 1024 * 1024 * 1024 : val * 1024 * 1024;
 }

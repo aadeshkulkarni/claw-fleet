@@ -13,18 +13,6 @@ export function loadAllowlist() {
 }
 
 export function isUserAllowed(slackUserId: string): boolean {
-  if (slackAllowlist.size === 0) return true; // dev mode: no allowlist = allow all
+  if (slackAllowlist.size === 0) return true;
   return slackAllowlist.has(slackUserId);
-}
-
-export function addToAllowlist(slackUserId: string) {
-  slackAllowlist.add(slackUserId);
-}
-
-export function removeFromAllowlist(slackUserId: string) {
-  slackAllowlist.delete(slackUserId);
-}
-
-export function getAllowlist(): string[] {
-  return Array.from(slackAllowlist);
 }

@@ -31,6 +31,9 @@ importers:
       winston:
         specifier: ^3.14.0
         version: 3.19.0
+      ws:
+        specifier: ^8.18.0
+        version: 8.19.0
     devDependencies:
       '@types/express':
         specifier: ^5.0.0
@@ -38,6 +41,9 @@ importers:
       '@types/uuid':
         specifier: ^10.0.0
         version: 10.0.0
+      '@types/ws':
+        specifier: ^8.5.0
+        version: 8.18.1
       tsx:
         specifier: ^4.19.0
         version: 4.21.0

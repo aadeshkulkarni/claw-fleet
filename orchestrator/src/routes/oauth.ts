@@ -16,6 +16,7 @@ function getOAuth2Client() {
 const SCOPES = [
   'https://www.googleapis.com/auth/calendar.readonly',
   'https://www.googleapis.com/auth/calendar.freebusy',
+  'https://www.googleapis.com/auth/gmail.compose',
 ];
 
 const pendingStates = new Map<string, string>();
