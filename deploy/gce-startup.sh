@@ -1,32 +1,63 @@
 #!/usr/bin/env bash
 #
-# GCE VM startup script for ClawFleet.
-# Runs on every boot (Container-Optimized OS or Ubuntu with Docker).
+# GCE VM startup script for ClawFleet (Ubuntu).
+# Runs on first boot and every reboot.
 #
 # Prerequisites:
 #   - VM has "cloud-platform" scope
 #   - Secret "clawfleet-env" exists in Secret Manager
-#   - Artifact Registry repo "clawfleet" exists
+#   - Artifact Registry repo "clawfleet" exists in asia-south1
 #
 set -euo pipefail
 
 WORK_DIR="/opt/clawfleet"
 REGION="asia-south1"
-PROJECT_ID=$(curl -s "http://metadata.google.internal/computeMetadata/v1/project/project-id" -H "Metadata-Flavor: Google")
-REGISTRY="${REGION}-docker.pkg.dev/${PROJECT_ID}/clawfleet"
+MARKER="/opt/clawfleet/.installed"
 
-mkdir -p "${WORK_DIR}/data/workspaces"
+# ── 1. Install Docker + Docker Compose (first boot only) ──
+if [ ! -f "$MARKER" ]; then
+  echo "==> First boot: installing Docker..."
+  apt-get update -y
+  apt-get install -y ca-certificates curl gnupg apt-transport-https
+
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+  chmod a+r /etc/apt/keyrings/docker.gpg
+
+  echo \
+    "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
+    https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" \
+    > /etc/apt/sources.list.d/docker.list
+
+  apt-get update -y
+  apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+
+  systemctl enable docker
+  systemctl start docker
+
+  mkdir -p "${WORK_DIR}/data/workspaces"
+  touch "$MARKER"
+  echo "==> Docker installed."
+fi
+
 cd "${WORK_DIR}"
 
-# ── 1. Authenticate Docker with Artifact Registry ──
-docker-credential-gcr configure-docker --registries="${REGION}-docker.pkg.dev" 2>/dev/null || \
-  gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet 2>/dev/null || true
+# ── 2. Get project ID from metadata server ──
+PROJECT_ID=$(curl -sf "http://metadata.google.internal/computeMetadata/v1/project/project-id" \
+  -H "Metadata-Flavor: Google")
+REGISTRY="${REGION}-docker.pkg.dev/${PROJECT_ID}/clawfleet"
 
-# ── 2. Pull secrets from Secret Manager ──
+# ── 3. Authenticate Docker with Artifact Registry ──
+gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet 2>/dev/null || true
+
+# ── 4. Pull secrets from Secret Manager ──
 gcloud secrets versions access latest --secret=clawfleet-env > "${WORK_DIR}/.env"
 chmod 600 "${WORK_DIR}/.env"
 
-# ── 3. Write docker-compose.prod.yml ──
+# ── 5. Pull the runtime image so the orchestrator can use it ──
+docker pull "${REGISTRY}/runtime:latest" || true
+
+# ── 6. Write docker-compose.yml ──
 cat > "${WORK_DIR}/docker-compose.yml" <<COMPOSE
 services:
   gateway:
@@ -80,8 +111,8 @@ networks:
     driver: bridge
 COMPOSE
 
-# ── 4. Pull latest images and start ──
+# ── 7. Pull latest images and start ──
 docker compose pull
 docker compose up -d
 
-echo "ClawFleet started successfully."
+echo "==> ClawFleet started successfully."
