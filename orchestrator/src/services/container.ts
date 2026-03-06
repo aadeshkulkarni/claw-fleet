@@ -152,7 +152,9 @@ export async function listRuntimes(): Promise<RuntimeInfo[]> {
         slack_user_id: slackUserId,
         runtime_id: name,
         status: (c.State === 'running' ? 'running' : 'stopped') as RuntimeInfo['status'],
-        endpoint: port ? `http://localhost:${port}` : '',
+        endpoint: DOCKER_NETWORK
+          ? `http://${name}:${PORTS.RUNTIME}`
+          : port ? `http://localhost:${port}` : '',
         started_at: null,
       };
     });

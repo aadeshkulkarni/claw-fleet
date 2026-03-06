@@ -5,7 +5,7 @@ const ORCHESTRATOR_URL = process.env.ORCHESTRATOR_URL || 'http://localhost:3001'
 const AUTH_TOKEN = process.env.HMAC_SECRET || 'dev-secret';
 const RESPONSE_TIMEOUT_MS = 90_000;
 const READY_POLL_INTERVAL_MS = 2_000;
-const READY_MAX_WAIT_MS = 60_000;
+const READY_MAX_WAIT_MS = 120_000;
 
 /**
  * Send a user message to the per-user OpenClaw runtime via its HTTP Responses
