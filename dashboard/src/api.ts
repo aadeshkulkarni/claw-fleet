@@ -1,4 +1,11 @@
-const BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+function resolveBaseUrl(): string {
+  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
+  const { hostname } = window.location;
+  if (hostname === 'localhost' || hostname === '127.0.0.1') return 'http://localhost:3001';
+  return `${window.location.protocol}//${hostname}:3001`;
+}
+
+const BASE = resolveBaseUrl();
 
 function headers(): Record<string, string> {
   const key = localStorage.getItem('adminKey') || '';
