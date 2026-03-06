@@ -39,6 +39,50 @@ function notConnectedResult(service: string) {
 }
 
 export default function register(api: any) {
+  // ── get_current_datetime ────────────────────────────────────
+  api.registerTool({
+    name: 'get_current_datetime',
+    description:
+      'Returns the current date and time. Call this FIRST before any date-related reasoning — do NOT guess the date from memory. Use the returned value as your reference for "today", "tomorrow", "this week", "next Monday", etc.',
+    parameters: {
+      type: 'object',
+      properties: {
+        timezone: {
+          type: 'string',
+          description: 'IANA timezone (e.g. Asia/Kolkata). Defaults to Asia/Kolkata.',
+        },
+      },
+    },
+    async execute(_id: string, params: any) {
+      const tz = params?.timezone || 'Asia/Kolkata';
+      const now = new Date();
+      const formatted = now.toLocaleString('en-US', {
+        timeZone: tz,
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true,
+      });
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              datetime: formatted,
+              iso: now.toISOString(),
+              timezone: tz,
+              unix: now.getTime(),
+            }),
+          },
+        ],
+      };
+    },
+  });
+
   // ── draft_email ──────────────────────────────────────────────
   api.registerTool({
     name: 'draft_email',

@@ -17,14 +17,14 @@
           "emoji": "🦞"
         },
         "tools": {
-          "allow": ["draft_email", "calendar_freebusy"]
+          "allow": ["get_current_datetime", "draft_email", "calendar_freebusy"]
         }
       }
     ]
   },
 
   "tools": {
-    "allow": ["draft_email", "calendar_freebusy", "read"],
+    "allow": ["get_current_datetime", "draft_email", "calendar_freebusy", "read"],
     "deny": ["exec", "process", "write", "edit", "apply_patch", "browser", "canvas"]
   },
 
