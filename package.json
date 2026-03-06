@@ -1,0 +1,19 @@
+{
+  "name": "clawfleet",
+  "private": true,
+  "version": "0.1.0",
+  "description": "ClawFleet — per-employee isolated AI runtime platform",
+  "scripts": {
+    "build": "pnpm -r build",
+    "dev:gateway": "pnpm --filter @clawfleet/gateway dev",
+    "dev:orchestrator": "pnpm --filter @clawfleet/orchestrator dev",
+    "dev:runtime": "pnpm --filter @clawfleet/runtime dev",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "clean": "pnpm -r clean"
+  },
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=9"
+  }
+}
