@@ -1,0 +1,68 @@
+{
+  "agents": {
+    "defaults": {
+      "workspace": "/workspace",
+      "model": {
+        "primary": "openai/gpt-4o"
+      },
+      "timeoutSeconds": 120,
+      "maxConcurrent": 1
+    },
+    "list": [
+      {
+        "id": "main",
+        "identity": {
+          "name": "ClawFleet Assistant",
+          "theme": "helpful employee productivity assistant",
+          "emoji": "🦞"
+        },
+        "tools": {
+          "allow": ["get_current_datetime", "draft_email", "calendar_freebusy"]
+        }
+      }
+    ]
+  },
+
+  "tools": {
+    "allow": ["get_current_datetime", "draft_email", "calendar_freebusy", "read"],
+    "deny": ["exec", "process", "write", "edit", "apply_patch", "browser", "canvas"]
+  },
+
+  "gateway": {
+    "mode": "local",
+    "port": 18789,
+    "bind": "lan",
+    "auth": {
+      "mode": "token",
+      "token": "${OPENCLAW_AUTH_TOKEN}"
+    },
+    "controlUi": { "enabled": false },
+    "http": {
+      "endpoints": {
+        "responses": { "enabled": true }
+      }
+    }
+  },
+
+  "plugins": {
+    "entries": {
+      "clawfleet-tools": {
+        "enabled": true
+      }
+    }
+  },
+
+  "session": {
+    "scope": "per-sender",
+    "reset": {
+      "mode": "idle",
+      "idleMinutes": 60
+    }
+  },
+
+  "logging": {
+    "level": "info",
+    "consoleLevel": "info",
+    "consoleStyle": "pretty"
+  }
+}

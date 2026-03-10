@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { ensureRuntime, stopRuntime, stopAllRuntimes, listRuntimes } from '../services/container';
+import { isUserDisabled, isGlobalKillActive } from '../services/killswitch';
 import { logger } from '../logger';
 
 export const runtimeRouter = Router();
@@ -9,6 +10,12 @@ runtimeRouter.post('/ensure', async (req, res) => {
     const { slack_user_id } = req.body;
     if (!slack_user_id) {
       return res.status(400).json({ error: 'slack_user_id required' });
+    }
+    if (isGlobalKillActive()) {
+      return res.status(403).json({ error: 'System is disabled by administrator' });
+    }
+    if (isUserDisabled(slack_user_id)) {
+      return res.status(403).json({ error: 'User is disabled by administrator' });
     }
     const info = await ensureRuntime(slack_user_id);
     res.json(info);

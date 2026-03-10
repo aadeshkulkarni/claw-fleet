@@ -1,6 +1,7 @@
 import { Router } from 'express';
-import { getKillSwitchState, setGlobalKill, disableUser, enableUser } from '../services/killswitch';
-import { stopAllRuntimes, stopRuntime } from '../services/container';
+import { getKillSwitchState, setGlobalKill, disableUser, enableUser, isUserDisabled } from '../services/killswitch';
+import { stopAllRuntimes, stopRuntime, listRuntimes } from '../services/container';
+import { getDb } from '../db';
 import { logger } from '../logger';
 
 export const adminRouter = Router();
@@ -51,4 +52,79 @@ adminRouter.post('/kill-switch/user/enable', (req, res) => {
   enableUser(slack_user_id);
   logger.info(`User ${slack_user_id} enabled`);
   res.json({ ok: true });
+});
+
+const slackProfileCache = new Map<string, { display_name: string; real_name: string; avatar: string }>();
+
+async function resolveSlackProfile(userId: string) {
+  if (slackProfileCache.has(userId)) return slackProfileCache.get(userId)!;
+
+  const token = process.env.SLACK_BOT_TOKEN;
+  if (!token) return { display_name: '', real_name: '', avatar: '' };
+
+  try {
+    const resp = await fetch(`https://slack.com/api/users.info?user=${userId}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = (await resp.json()) as any;
+    if (data.ok && data.user) {
+      const profile = {
+        display_name: data.user.profile?.display_name || data.user.profile?.real_name || '',
+        real_name: data.user.real_name || data.user.profile?.real_name || '',
+        avatar: data.user.profile?.image_48 || '',
+      };
+      slackProfileCache.set(userId, profile);
+      return profile;
+    }
+  } catch (err) {
+    logger.warn(`Failed to resolve Slack profile for ${userId}`, err);
+  }
+
+  const fallback = { display_name: '', real_name: '', avatar: '' };
+  slackProfileCache.set(userId, fallback);
+  return fallback;
+}
+
+adminRouter.get('/users', async (_req, res) => {
+  try {
+    const db = getDb();
+    const fromAudit = db
+      .prepare('SELECT DISTINCT slack_user_id FROM audit_events')
+      .all() as { slack_user_id: string }[];
+    const fromTokens = db
+      .prepare('SELECT slack_user_id, created_at FROM google_tokens')
+      .all() as { slack_user_id: string; created_at: string }[];
+
+    const tokenMap = new Map(fromTokens.map((t) => [t.slack_user_id, t.created_at]));
+    const allIds = new Set([
+      ...fromAudit.map((r) => r.slack_user_id),
+      ...fromTokens.map((r) => r.slack_user_id),
+    ]);
+
+    const runtimes = await listRuntimes();
+    const runtimeMap = new Map(runtimes.map((r) => [r.slack_user_id, r.status]));
+
+    const profiles = await Promise.all(
+      Array.from(allIds).map(async (id) => {
+        const profile = await resolveSlackProfile(id);
+        return { id, profile };
+      }),
+    );
+
+    const users = profiles.map(({ id, profile }) => ({
+      slack_user_id: id,
+      display_name: profile.display_name,
+      real_name: profile.real_name,
+      avatar: profile.avatar,
+      disabled: isUserDisabled(id),
+      google_connected: tokenMap.has(id),
+      google_connected_at: tokenMap.get(id) || null,
+      runtime_status: runtimeMap.get(id) || 'stopped',
+    }));
+
+    res.json(users);
+  } catch (err: any) {
+    logger.error('Failed to list users', err);
+    res.status(500).json({ error: err.message });
+  }
 });

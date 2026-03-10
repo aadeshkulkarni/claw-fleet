@@ -1,0 +1,7 @@
+node_modules
+dist
+src
+*.md
+!workspace/*.md
+tsconfig.json
+package.json

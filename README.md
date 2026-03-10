@@ -1,22 +1,23 @@
 # ClawFleet
 
-Per-employee isolated AI runtime platform. Each employee gets a dedicated Docker container that executes AI tools (email drafting, calendar checks) with full audit logging, policy enforcement, and kill switch controls.
+Per-employee isolated AI runtime platform built by **Ayrin Digital**. Each employee gets a dedicated Docker container running an [OpenClaw](https://openclaw.dev) AI agent connected to their Google Workspace, with full audit logging, policy enforcement, and kill switch controls.
 
 ## Architecture
 
 ```
 Slack DM → Gateway (routing + policy) → Orchestrator (lifecycle + tokens + audit)
                                               ↓
-                                     Per-User Runtime Container → Google APIs
+                                     Per-User OpenClaw Container → Google APIs
                                               ↓
                                          back to Slack
 ```
 
 | Service | Port | Purpose |
 |---------|------|---------|
-| Gateway | 3000 | Slack integration, intent classification, policy enforcement, tool dispatch |
-| Orchestrator | 3001 | Container lifecycle, token leasing, audit logging, admin controls |
-| Runtime | 4000 | Per-user container with tool execution (draft_email, calendar_freebusy) |
+| Gateway | 3000 | Slack integration, intent classification, policy enforcement, message dispatch |
+| Orchestrator | 3001 | Container lifecycle, token leasing, audit logging, admin controls, OAuth |
+| Dashboard | 3002 | React admin UI — runtimes, user management, audit logs |
+| Runtime | 18789 | Per-user OpenClaw container with Google Calendar + Gmail tools |
 
 ## Prerequisites
 
@@ -24,8 +25,8 @@ Slack DM → Gateway (routing + policy) → Orchestrator (lifecycle + tokens + a
 - **pnpm** >= 9
 - **Docker** (Docker Desktop or Docker Engine)
 - A **Slack App** with Socket Mode enabled
-- A **Google Cloud** project with OAuth 2.0 credentials (for calendar access)
-- An **OpenAI API key** (for email drafting)
+- A **Google Cloud** project with OAuth 2.0 credentials (Calendar API + Gmail API enabled)
+- An **OpenAI API key** (used by OpenClaw for LLM inference)
 
 ## Quick Start
 
@@ -35,6 +36,7 @@ Slack DM → Gateway (routing + policy) → Orchestrator (lifecycle + tokens + a
 git clone <repo-url> clawfleet
 cd clawfleet
 pnpm install
+cd dashboard && npm install && cd ..
 ```
 
 ### 2. Configure environment
@@ -54,10 +56,10 @@ Required environment variables:
 | `GOOGLE_CLIENT_ID` | Google OAuth 2.0 client ID |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth 2.0 client secret |
 | `GOOGLE_REDIRECT_URI` | OAuth callback URL (default: `http://localhost:3001/oauth/callback`) |
-| `HMAC_SECRET` | Shared secret for request signing between services |
+| `HMAC_SECRET` | Shared secret for service auth + OpenClaw bearer token |
 | `TOKEN_ENCRYPTION_KEY` | 32-byte hex string for encrypting stored tokens |
-| `OPENAI_API_KEY` | OpenAI API key for email drafting |
-| `ADMIN_API_KEY` | API key for admin endpoints |
+| `OPENAI_API_KEY` | OpenAI API key (used by OpenClaw runtimes) |
+| `ADMIN_API_KEY` | API key for admin dashboard endpoints |
 | `SLACK_ALLOWLIST` | Comma-separated Slack user IDs (empty = allow all in dev) |
 
 ### 3. Build
@@ -66,49 +68,55 @@ Required environment variables:
 pnpm build
 ```
 
-### 4. Run locally (development)
-
-Run each service in a separate terminal:
-
-```bash
-pnpm dev:orchestrator
-pnpm dev:gateway
-pnpm dev:runtime    # For testing without Docker
-```
-
-### 5. Run with Docker Compose
+### 4. Run with Docker Compose
 
 ```bash
 docker compose up --build
 ```
 
-This starts the gateway, orchestrator, and a test runtime container. In production, the orchestrator dynamically creates per-user runtime containers.
+This starts the gateway, orchestrator, dashboard, and a test runtime container. In production, the orchestrator dynamically creates per-user OpenClaw runtime containers on first message.
 
-### 6. Verify health
+### 5. Verify health
 
 ```bash
 curl http://localhost:3000/health   # Gateway
 curl http://localhost:3001/health   # Orchestrator
-curl http://localhost:4000/health   # Runtime (test instance)
 ```
+
+### 6. Access the admin dashboard
+
+Open `http://localhost:3002` and enter your `ADMIN_API_KEY` to authenticate.
 
 ## Slack App Setup
 
 1. Go to [api.slack.com/apps](https://api.slack.com/apps) and create a new app
 2. Enable **Socket Mode** (generate an App-Level Token with `connections:write` scope)
-3. Add **Bot Token Scopes**: `chat:write`, `im:history`, `im:read`, `im:write`
+3. Add **Bot Token Scopes**: `chat:write`, `im:history`, `im:read`, `im:write`, `users:read`
 4. Enable **Event Subscriptions** → Subscribe to bot events: `message.im`
-5. Install the app to your workspace
-6. Copy tokens to your `.env` file
+5. Enable **Interactivity & Shortcuts** (for button actions)
+6. Install the app to your workspace
+7. Copy tokens to your `.env` file
 
 ## Google OAuth Setup
 
 1. Create a project in [Google Cloud Console](https://console.cloud.google.com)
-2. Enable the **Google Calendar API**
+2. Enable the **Google Calendar API** and **Gmail API**
 3. Create **OAuth 2.0 credentials** (Web application)
 4. Set redirect URI to `http://localhost:3001/oauth/callback`
 5. Copy Client ID and Client Secret to `.env`
-6. Users connect via: `http://localhost:3001/connect?user=SLACK_USER_ID`
+6. Users connect via Slack — type **connect** in a DM with the bot
+
+## How It Works
+
+1. **User DMs the Slack bot** — the gateway classifies the intent
+2. **Special intents** (`connect`, `disconnect`, `status`) are handled directly by the gateway
+3. **All other messages** are forwarded to the user's OpenClaw runtime container
+4. The orchestrator **creates a container on-demand** if one doesn't exist (cold start ~30s)
+5. OpenClaw processes the message using its LLM agent with registered tools:
+   - `calendar_freebusy` — fetches Google Calendar events via the Events API
+   - `draft_email` — creates a real Gmail draft in the user's mailbox
+6. Tools acquire Google API access via **short-lived token leases** from the orchestrator
+7. The response is sent back to Slack, and the interaction is **audit-logged**
 
 ## API Reference
 
@@ -122,7 +130,7 @@ curl http://localhost:4000/health   # Runtime (test instance)
 | GET | `/runtime/status` | List all runtime containers |
 | POST | `/token/lease` | Create a short-lived token lease |
 | POST | `/token/exchange` | Exchange lease for Google access token |
-| GET | `/oauth/connect?user=ID` | Initiate Google OAuth flow |
+| GET | `/connect?user=ID` | Initiate Google OAuth flow |
 | GET | `/oauth/callback` | OAuth callback handler |
 | POST | `/oauth/disconnect` | Revoke user's Google connection |
 | GET | `/audit/events` | Query audit log (filterable by user) |
@@ -130,67 +138,55 @@ curl http://localhost:4000/health   # Runtime (test instance)
 | POST | `/admin/kill-switch/global` | Toggle global kill switch |
 | POST | `/admin/kill-switch/user/disable` | Disable a specific user |
 | POST | `/admin/kill-switch/user/enable` | Re-enable a specific user |
+| GET | `/admin/users` | List all users with status |
 
 Admin endpoints require `X-Admin-Key` header matching `ADMIN_API_KEY`.
-
-### Runtime (per-user container)
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/health` | Health check |
-| POST | `/tools/draft_email` | Generate email draft via LLM |
-| POST | `/tools/calendar_freebusy` | Check calendar availability |
-
-Tool endpoints require valid HMAC signatures from the gateway.
 
 ## Isolation Model
 
 Each employee gets a unique Docker container:
 - Container name: `claw-runtime-<slack_user_id>`
 - Separate writable mount: `./data/workspaces/<slack_user_id>/ → /workspace`
-- Resource limits: 256MB memory, 0.5 CPU
+- Resource limits: 1024MB memory, 1.0 CPU
 - Containers are created on-demand and destroyed on stop
-
-### Verification Checklist
-
-1. **Filesystem**: Write `/workspace/a.txt` in User A container; verify absent in User B
-2. **Token**: A connected, B not → A calendar works, B fails; Connect B → A cannot read B's data
-3. **Process**: Kill A container → B unaffected; A restarts on next request
-4. **Kill switch**: Global kill stops all containers and blocks tool calls
-5. **Spoofing**: Call runtime with invalid signature → rejected
+- All containers are labelled under the `clawfleet` Docker Compose project
 
 ## Security
 
-- **Policy allowlist**: Only `draft_email` and `calendar_freebusy` tools are permitted (fail-closed)
-- **HMAC signing**: All gateway→runtime requests are signed and verified
-- **Request expiry**: Tool requests expire after 30 seconds
+- **Per-user isolation**: Each user runs in a separate container with dedicated workspace
 - **Token encryption**: Google tokens are encrypted at rest (AES-256-CBC)
 - **Token leasing**: Short-lived JWT leases (5 min TTL) for Google API access
-- **Audit logging**: Every tool call is logged with decision, hashes, and latency
-- **Rate limiting**: Per-user requests/minute and per-tool cooldown
-- **Kill switches**: Per-user and global
+- **Audit logging**: Every interaction is logged with decision, hashes, and latency
+- **Rate limiting**: Per-user requests/minute limit
+- **Kill switches**: Per-user and global emergency halt
+- **User allowlist**: Optional Slack user ID allowlist for access control
+- **Bearer auth**: OpenClaw HTTP API secured with bearer token
 
 ## Project Structure
 
 ```
 clawfleet/
-├── gateway/              # Slack integration + tool dispatch
+├── gateway/              # Slack integration + message dispatch
 │   └── src/
 │       ├── handlers/     # DM message handler
 │       ├── routes/       # Health endpoint
-│       └── services/     # Policy, dispatch, intent, rate limiting, allowlist
+│       └── services/     # Policy, dispatch, intent, rate limiting, allowlist, audit
 ├── orchestrator/         # Container lifecycle + admin
 │   └── src/
 │       ├── routes/       # Runtime, token, admin, audit, OAuth endpoints
 │       └── services/     # Container mgmt, token leasing, kill switch
-├── runtime/              # Per-user tool execution
+├── runtime/              # Per-user OpenClaw AI runtime (Docker image)
+│   ├── openclaw-plugin/  # Custom tools: draft_email, calendar_freebusy
+│   ├── workspace/        # AGENTS.md template (agent persona + instructions)
+│   ├── entrypoint.sh     # Dynamic config injection at startup
+│   └── Dockerfile
+├── dashboard/            # React admin dashboard (Vite + Tailwind + glassmorphism)
 │   └── src/
-│       ├── middleware/    # HMAC signature verification
-│       ├── routes/       # Health + tool endpoints
-│       └── tools/        # draft_email, calendar_freebusy implementations
+│       ├── App.tsx       # Main dashboard with runtimes, members, audit panels
+│       └── api.ts        # Orchestrator API client
 ├── shared/               # Shared TypeScript types + constants
-├── data/                 # Persistent data (SQLite DB, user workspaces)
-├── docker-compose.yml    # Local development setup
+├── data/                 # Persistent data (SQLite DB, user workspaces) — git-ignored
+├── docker-compose.yml    # Full stack: gateway, orchestrator, dashboard, test runtime
 └── .env.example          # Environment template
 ```
 

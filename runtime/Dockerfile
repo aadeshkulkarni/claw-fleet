@@ -1,31 +1,29 @@
-FROM node:20-alpine AS builder
-RUN npm install -g pnpm@9
+FROM node:22-slim
 
-WORKDIR /build
-COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json .npmrc ./
-COPY shared/package.json ./shared/
-COPY runtime/package.json ./runtime/
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl ca-certificates git \
+  && rm -rf /var/lib/apt/lists/*
 
-RUN echo "node-linker=hoisted" >> .npmrc && \
-    pnpm install --no-frozen-lockfile
+RUN npm install -g openclaw@latest
 
-COPY shared/tsconfig.json ./shared/
-COPY shared/src ./shared/src
-COPY runtime/tsconfig.json ./runtime/
-COPY runtime/src ./runtime/src
+RUN mkdir -p /root/.openclaw/extensions/clawfleet-tools \
+             /workspace
 
-RUN pnpm --filter @clawfleet/shared build && pnpm --filter @clawfleet/runtime build
+COPY openclaw-plugin/ /root/.openclaw/extensions/clawfleet-tools/
 
-FROM node:20-alpine
-WORKDIR /app
+WORKDIR /root/.openclaw/extensions/clawfleet-tools
+RUN npm install --ignore-scripts
 
-COPY --from=builder /build/node_modules ./node_modules
-COPY --from=builder /build/shared/dist ./node_modules/@clawfleet/shared/dist
-COPY --from=builder /build/shared/package.json ./node_modules/@clawfleet/shared/package.json
-COPY --from=builder /build/runtime/dist ./dist
-COPY --from=builder /build/runtime/package.json ./
+COPY openclaw.json /root/.openclaw/openclaw.json
+COPY workspace/ /opt/clawfleet/workspace-template/
 
-RUN mkdir -p /workspace
+WORKDIR /workspace
 
-EXPOSE 4000
-CMD ["node", "dist/index.js"]
+ENV NODE_OPTIONS="--max-old-space-size=896"
+
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 18789
+
+ENTRYPOINT ["/entrypoint.sh"]

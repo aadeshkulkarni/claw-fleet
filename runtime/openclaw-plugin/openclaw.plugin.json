@@ -1,0 +1,11 @@
+{
+  "id": "clawfleet-tools",
+  "name": "ClawFleet Tools",
+  "version": "0.1.0",
+  "description": "Custom tools for ClawFleet per-user AI runtime",
+  "configSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  }
+}

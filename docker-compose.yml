@@ -41,25 +41,30 @@ services:
     networks:
       - clawnet
 
-  # Single runtime for local testing — in production, orchestrator creates these dynamically
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    ports:
+      - "${DASHBOARD_PORT:-3002}:80"
+    restart: unless-stopped
+    networks:
+      - clawnet
+
+  # OpenClaw runtime for local testing — in production, orchestrator creates these dynamically
   runtime-test:
     build:
-      context: .
-      dockerfile: runtime/Dockerfile
+      context: ./runtime
+      dockerfile: Dockerfile
     ports:
-      - "4000:4000"
-    env_file: .env
+      - "18789:18789"
     environment:
       - SLACK_USER_ID=TEST_USER
       - ORCHESTRATOR_URL=http://orchestrator:3001
-      - PORT=4000
+      - OPENCLAW_AUTH_TOKEN=${HMAC_SECRET:-dev-secret}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
     volumes:
       - ./data/workspaces/TEST_USER:/workspace
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:4000/health"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
     restart: unless-stopped
     networks:
       - clawnet

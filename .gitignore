@@ -5,6 +5,10 @@ dist/
 !.env.example
 data/
 *.log
+*.db
+*.db-shm
+*.db-wal
 .DS_Store
 coverage/
 .pnpm-store/
+package-lock.json
