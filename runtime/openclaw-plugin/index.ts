@@ -225,7 +225,7 @@ export default function register(api: any) {
           params: {
             timeMin: start_iso,
             timeMax: end_iso,
-            timeZone: timezone || 'UTC',
+            timeZone: timezone || 'Asia/Kolkata',
             singleEvents: true,
             orderBy: 'startTime',
             maxResults: 25,
@@ -251,7 +251,7 @@ export default function register(api: any) {
             text: JSON.stringify({
               event_count: events.length,
               events,
-              timeZone: eventsRes.data.timeZone || timezone || 'UTC',
+              timeZone: eventsRes.data.timeZone || timezone || 'Asia/Kolkata',
             }),
           },
         ],

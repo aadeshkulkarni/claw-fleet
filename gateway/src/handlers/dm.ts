@@ -8,6 +8,7 @@ import { checkRateLimit } from '../services/rate-limit';
 import { isUserAllowed } from '../services/allowlist';
 import { recordAudit, hashInput, hashOutput } from '../services/audit';
 import { connectBlocks, connectNudgeBlocks, getConnectUrl } from '../services/connect';
+import { setPending } from '../services/pending';
 import { RUNTIME_CONTAINER_PREFIX } from '@clawfleet/shared';
 
 export interface SlackResponse {
@@ -93,6 +94,9 @@ export async function handleDirectMessage(
     });
 
     if (agentResponse.includes('not connected') || agentResponse.includes('mock data')) {
+      setPending(slackUserId, text);
+      logger.info(`Stored pending request for ${slackUserId} (will replay after OAuth)`);
+
       return {
         text: agentResponse,
         blocks: [

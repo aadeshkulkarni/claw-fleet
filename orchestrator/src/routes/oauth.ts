@@ -3,6 +3,8 @@ import { google } from 'googleapis';
 import { storeGoogleToken, removeGoogleToken } from '../db';
 import { logger } from '../logger';
 
+const GATEWAY_URL = process.env.GATEWAY_URL || 'http://gateway:3000';
+
 export const oauthRouter = Router();
 
 function getOAuth2Client() {
@@ -73,6 +75,16 @@ oauthRouter.get('/callback', async (req, res) => {
     );
 
     logger.info(`Google OAuth connected for ${slackUserId}`);
+
+    fetch(`${GATEWAY_URL}/internal/replay`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slack_user_id: slackUserId }),
+      signal: AbortSignal.timeout(5_000),
+    })
+      .then(() => logger.info(`Triggered pending-request replay for ${slackUserId}`))
+      .catch((err: any) => logger.debug(`Replay trigger skipped: ${err.message}`));
+
     res.send(`
       <html><body style="font-family:sans-serif;text-align:center;padding:60px">
         <h2>Connected!</h2>

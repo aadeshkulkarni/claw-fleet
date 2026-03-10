@@ -676,7 +676,15 @@ function ActivityPanel({ onError }: { onError: (e: string) => void }) {
     },
     {
       key: 'error', label: 'Details', width: 'w-[22%]',
-      render: (e) => <span className="text-[13px] text-zinc-400 dark:text-zinc-600 truncate block max-w-full">{e.error_message || '—'}</span>,
+      render: (e) => (
+        <span
+          title={e.error_message || ''}
+          className="text-[13px] text-zinc-400 dark:text-zinc-600 block max-w-full overflow-hidden leading-snug"
+          style={{ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' }}
+        >
+          {e.error_message || '—'}
+        </span>
+      ),
       hideOnMobile: true,
     },
   ];
